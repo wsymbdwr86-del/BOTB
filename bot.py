@@ -1,4 +1,6 @@
 import os
+import threading
+from flask import Flask
 import telebot
 from telebot import types
 
@@ -7,6 +9,20 @@ BOT_TOKEN = (
     or "8718336128:AAF18oVU-xiiRpT8m0hw6R0UtMnpUQYi4YA"
 )
 bot = telebot.TeleBot(BOT_TOKEN)
+
+# خادم ويب خفيف لفتح منفذ Render وتجنب Port scan timeout
+web_app = Flask(__name__)
+
+
+@web_app.route("/")
+def home():
+  return "Bot is alive!", 200
+
+
+def run_web():
+  port = int(os.environ.get("PORT", 10000))
+  web_app.run(host="0.0.0.0", port=port, use_reloader=False)
+
 
 # توقيعات أشهر صيغ الصور (Magic Bytes)
 SIGNATURES = {
@@ -147,5 +163,6 @@ def handle_document(message):
 
 
 setup_bot_menu()
+threading.Thread(target=run_web, daemon=True).start()
 print("Bot is running...")
 bot.infinity_polling(skip_pending=True)
