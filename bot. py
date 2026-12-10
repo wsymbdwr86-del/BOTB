@@ -1,6 +1,6 @@
 import telebot
 
-BOT_TOKEN = "ضع_توكن_البوت_هنا"
+BOT_TOKEN = "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
 bot = telebot.TeleBot(BOT_TOKEN)
 
 # توقيعات أشهر صيغ الصور (Magic Bytes)
