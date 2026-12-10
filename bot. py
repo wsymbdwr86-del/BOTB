@@ -1,6 +1,8 @@
+import os
 import telebot
+from telebot import types
 
-BOT_TOKEN = "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
+BOT_TOKEN = os.environ.get("BOT_TOKEN") or "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
 bot = telebot.TeleBot(BOT_TOKEN)
 
 # توقيعات أشهر صيغ الصور (Magic Bytes)
@@ -10,6 +12,20 @@ SIGNATURES = {
     "GIF": b"GIF8",
     "WEBP": b"RIFF",
 }
+
+# تخزين مؤقت لمفتاح مخصص لكل مستخدم
+user_keys = {}
+
+
+def main_keyboard():
+  """لوحة أزرار سفلية مختصرة تشمل زر /start."""
+  kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
+  kb.row(types.KeyboardButton("/start"))
+  kb.row(
+      types.KeyboardButton("🔑 تعيين مفتاح XOR"),
+      types.KeyboardButton("ℹ️ طريقة الاستخدام"),
+  )
+  return kb
 
 
 def try_decrypt_xor(data: bytes, custom_key: int | None = None):
@@ -27,7 +43,6 @@ def try_decrypt_xor(data: bytes, custom_key: int | None = None):
   for key in range(256):
     b0 = data[0] ^ key
     b1 = data[1] ^ key
-    # فحص سريع لبداية PNG أو JPEG
     if (b0 == 0x89 and b1 == 0x50) or (b0 == 0xFF and b1 == 0xD8):
       decrypted = bytes([b ^ key for b in data])
       for fmt, sig in SIGNATURES.items():
@@ -41,14 +56,62 @@ def send_welcome(message):
   bot.reply_to(
       message,
       "أهلاً بك! 👋\n\n"
-      "أرسل لي **ملفاً** (كملف وليس كصورة مضغوطة، مثلاً `.bin` أو `.dat` أو ملف صورة تالف)، وسأحاول فحصه وفك تشفير XOR عنه.\n\n"
-      "💡 يمكنك أيضاً إرسال مفتاح بالنظام الست عشري مثل: `key:0x55` ثم إرسال الملف.",
+      "أرسل لي **ملفاً** (كملف Document وليس كصورة عادية)، وسأحاول فحصه وفك تشفير XOR عنه تلقائياً.\n\n"
+      "يمكنك استخدام الأزرار بالأسفل في أي وقت للاختصار.",
       parse_mode="Markdown",
+      reply_markup=main_keyboard(),
   )
 
 
-# تخزين مؤقت بسيط لمفتاح مخصص لكل مستخدم
-user_keys = {}
+@bot.message_handler(func=lambda m: m.text == "ℹ️ طريقة الاستخدام")
+def help_button(message):
+  bot.reply_to(
+      message,
+      "📌 **خطوات الفحص والفك:**\n"
+      "1. أرسل الملف المشفر كـ **Document**.\n"
+      "2. سيجرب البوت تلقائياً مفاتيح XOR الشائعة للصور (`PNG` / `JPEG`).\n"
+      "3. إذا لم ينجح، يمكنك تعيين مفتاح يدوي مثل: `key:0x55` ثم إرسال الملف.\n\n"
+      "اضغط `/start` بالأسفل لإعادة ضبط القائمة.",
+      parse_mode="Markdown",
+      reply_markup=main_keyboard(),
+  )
+
+
+@bot.message_handler(func=lambda m: m.text == "🔑 تعيين مفتاح XOR")
+def ask_key_button(message):
+  msg = bot.reply_to(
+      message,
+      "🔑 أرسل المفتاح الآن بصيغة `key:0x55` أو رقماً من `0` إلى `255` (مثال: `85` أو `0x55`):",
+      parse_mode="Markdown",
+  )
+  bot.register_next_step_handler(msg, process_key_step)
+
+
+def process_key_step(message):
+  if not message.text:
+    bot.reply_to(message, "❌ لم يتم استلام نص.", reply_markup=main_keyboard())
+    return
+  raw = message.text.strip()
+  if raw.lower().startswith("key:"):
+    raw = raw.split(":", 1)[1].strip()
+  try:
+    key_val = int(raw, 0)
+    if not (0 <= key_val <= 255):
+      raise ValueError()
+    user_keys[message.from_user.id] = key_val
+    bot.reply_to(
+        message,
+        f"✅ تم حفظ المفتاح: `{hex(key_val)}` — أرسل الملف الآن.",
+        parse_mode="Markdown",
+        reply_markup=main_keyboard(),
+    )
+  except ValueError:
+    bot.reply_to(
+        message,
+        "❌ أدخل رقماً صحيحاً بين `0` و `255` (أو `0x00` إلى `0xFF`).",
+        parse_mode="Markdown",
+        reply_markup=main_keyboard(),
+    )
 
 
 @bot.message_handler(
@@ -57,15 +120,23 @@ user_keys = {}
 def set_key(message):
   raw = message.text.strip().split(":", 1)[1].strip()
   try:
-    key_val = int(raw, 0)  # يدعم العشري والست عشري مثل 0x1A
+    key_val = int(raw, 0)
     if not (0 <= key_val <= 255):
       raise ValueError()
     user_keys[message.from_user.id] = key_val
     bot.reply_to(
-        message, f"✅ تم حفظ المفتاح: `{hex(key_val)}`", parse_mode="Markdown"
+        message,
+        f"✅ تم حفظ المفتاح: `{hex(key_val)}`",
+        parse_mode="Markdown",
+        reply_markup=main_keyboard(),
     )
   except ValueError:
-    bot.reply_to(message, "❌ أدخل رقماً صحيحاً بين `0` و `255` (أو `0x00` إلى `0xFF`).")
+    bot.reply_to(
+        message,
+        "❌ أدخل رقماً صحيحاً بين `0` و `255` (أو `0x00` إلى `0xFF`).",
+        parse_mode="Markdown",
+        reply_markup=main_keyboard(),
+    )
 
 
 @bot.message_handler(content_types=["document"])
@@ -94,7 +165,10 @@ def handle_document(message):
         bot.send_document(
             message.chat.id,
             photo,
-            caption=f"✅ تم فك التشفير بنجاح!\n🔑 المفتاح: `{hex(used_key)}`\n📄 الصيغة: `{ext.upper()}`",
+            caption=(
+                f"✅ تم فك التشفير بنجاح!\n🔑 المفتاح: `{hex(used_key)}`\n📄"
+                f" الصيغة: `{ext.upper()}`"
+            ),
             parse_mode="Markdown",
         )
       bot.delete_message(message.chat.id, status_msg.message_id)
@@ -102,7 +176,8 @@ def handle_document(message):
       bot.edit_message_text(
           f"⚠️ لم أتمكن من التعرف على صورة تلقائياً.\n"
           f"🔍 أول 16 بايت (Hex):\n`{header_hex}`\n\n"
-          f"إذا كنت تعرف مفتاح XOR، أرسله بصيغة `key:0xAA` ثم أعد إرسال الملف.",
+          f"إذا كنت تعرف مفتاح XOR، أرسله بصيغة `key:0xAA` ثم أعد إرسال"
+          " الملف.",
           message.chat.id,
           status_msg.message_id,
           parse_mode="Markdown",
