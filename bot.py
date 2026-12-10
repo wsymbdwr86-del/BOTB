@@ -20,15 +20,13 @@ SIGNATURES = {
 user_keys = {}
 
 
-def main_keyboard():
-  """لوحة أزرار سفلية مختصرة تشمل زر /start."""
-  kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
-  kb.row(types.KeyboardButton("/start"))
-  kb.row(
-      types.KeyboardButton("🔑 تعيين مفتاح XOR"),
-      types.KeyboardButton("ℹ️ طريقة الاستخدام"),
-  )
-  return kb
+def setup_bot_menu():
+  """إعداد قائمة الأوامر الجانبية بجانب حقل الرسالة."""
+  bot.set_my_commands([
+      types.BotCommand("start", "بدء"),
+      types.BotCommand("cancel", "الغاء"),
+      types.BotCommand("balance", "رصيدي"),
+  ])
 
 
 def try_decrypt_xor(data: bytes, custom_key: int | None = None):
@@ -60,61 +58,27 @@ def send_welcome(message):
       message,
       "أهلاً بك! 👋\n\n"
       "أرسل لي **ملفاً** (كملف Document وليس كصورة عادية)، وسأحاول فحصه وفك تشفير XOR عنه تلقائياً.\n\n"
-      "يمكنك استخدام الأزرار بالأسفل في أي وقت للاختصار.",
+      "يمكنك فتح **القائمة** بجانب حقل الكتابة لاختيار الأوامر السريعة.",
       parse_mode="Markdown",
-      reply_markup=main_keyboard(),
   )
 
 
-@bot.message_handler(func=lambda m: m.text == "ℹ️ طريقة الاستخدام")
-def help_button(message):
+@bot.message_handler(commands=["cancel"])
+def cancel_command(message):
+  user_keys.pop(message.from_user.id, None)
+  bot.clear_step_handler_by_chat_id(message.chat.id)
+  bot.reply_to(message, "❌ تم إلغاء العملية الحالية.")
+
+
+@bot.message_handler(commands=["balance"])
+def balance_command(message):
+  current_key = user_keys.get(message.from_user.id)
+  key_text = hex(current_key) if current_key is not None else "غير محدد"
   bot.reply_to(
       message,
-      "📌 **خطوات الفحص والفك:**\n"
-      "1. أرسل الملف المشفر كـ **Document**.\n"
-      "2. سيجرب البوت تلقائياً مفاتيح XOR الشائعة للصور (`PNG` / `JPEG`).\n"
-      "3. إذا لم ينجح، يمكنك تعيين مفتاح يدوي مثل: `key:0x55` ثم إرسال الملف.\n\n"
-      "اضغط `/start` بالأسفل لإعادة ضبط القائمة.",
-      parse_mode="Markdown",
-      reply_markup=main_keyboard(),
-  )
-
-
-@bot.message_handler(func=lambda m: m.text == "🔑 تعيين مفتاح XOR")
-def ask_key_button(message):
-  msg = bot.reply_to(
-      message,
-      "🔑 أرسل المفتاح الآن بصيغة `key:0x55` أو رقماً من `0` إلى `255` (مثال: `85` أو `0x55`):",
+      f"💼 المفتاح الحالي المحفوظ: `{key_text}`",
       parse_mode="Markdown",
   )
-  bot.register_next_step_handler(msg, process_key_step)
-
-
-def process_key_step(message):
-  if not message.text:
-    bot.reply_to(message, "❌ لم يتم استلام نص.", reply_markup=main_keyboard())
-    return
-  raw = message.text.strip()
-  if raw.lower().startswith("key:"):
-    raw = raw.split(":", 1)[1].strip()
-  try:
-    key_val = int(raw, 0)
-    if not (0 <= key_val <= 255):
-      raise ValueError()
-    user_keys[message.from_user.id] = key_val
-    bot.reply_to(
-        message,
-        f"✅ تم حفظ المفتاح: `{hex(key_val)}` — أرسل الملف الآن.",
-        parse_mode="Markdown",
-        reply_markup=main_keyboard(),
-    )
-  except ValueError:
-    bot.reply_to(
-        message,
-        "❌ أدخل رقماً صحيحاً بين `0` و `255` (أو `0x00` إلى `0xFF`).",
-        parse_mode="Markdown",
-        reply_markup=main_keyboard(),
-    )
 
 
 @bot.message_handler(
@@ -131,14 +95,12 @@ def set_key(message):
         message,
         f"✅ تم حفظ المفتاح: `{hex(key_val)}`",
         parse_mode="Markdown",
-        reply_markup=main_keyboard(),
     )
   except ValueError:
     bot.reply_to(
         message,
         "❌ أدخل رقماً صحيحاً بين `0` و `255` (أو `0x00` إلى `0xFF`).",
         parse_mode="Markdown",
-        reply_markup=main_keyboard(),
     )
 
 
@@ -174,6 +136,8 @@ def handle_document(message):
             ),
             parse_mode="Markdown",
         )
+      if os.path.exists(out_name):
+        os.remove(out_name)
       bot.delete_message(message.chat.id, status_msg.message_id)
     else:
       bot.edit_message_text(
@@ -194,5 +158,6 @@ def handle_document(message):
     )
 
 
+setup_bot_menu()
 print("Bot is running...")
 bot.infinity_polling(skip_pending=True)
