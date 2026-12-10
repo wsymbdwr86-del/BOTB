@@ -25,7 +25,6 @@ def setup_bot_menu():
   bot.set_my_commands([
       types.BotCommand("start", "بدء"),
       types.BotCommand("cancel", "الغاء"),
-      types.BotCommand("balance", "رصيدي"),
   ])
 
 
@@ -68,17 +67,6 @@ def cancel_command(message):
   user_keys.pop(message.from_user.id, None)
   bot.clear_step_handler_by_chat_id(message.chat.id)
   bot.reply_to(message, "❌ تم إلغاء العملية الحالية.")
-
-
-@bot.message_handler(commands=["balance"])
-def balance_command(message):
-  current_key = user_keys.get(message.from_user.id)
-  key_text = hex(current_key) if current_key is not None else "غير محدد"
-  bot.reply_to(
-      message,
-      f"💼 المفتاح الحالي المحفوظ: `{key_text}`",
-      parse_mode="Markdown",
-  )
 
 
 @bot.message_handler(
