@@ -1,8 +1,11 @@
 import os
 import telebot
-from telebot import types 
+from telebot import types
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN") or "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
+BOT_TOKEN = (
+    os.environ.get("BOT_TOKEN")
+    or "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
+)
 bot = telebot.TeleBot(BOT_TOKEN)
 
 # توقيعات أشهر صيغ الصور (Magic Bytes)
