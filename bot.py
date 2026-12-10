@@ -4,7 +4,7 @@ from telebot import types
 
 BOT_TOKEN = (
     os.environ.get("BOT_TOKEN")
-    or "9253492413:AAEQw3vqhZcsKsWHYequVSZtNdlkyZJsrHk"
+    or "8718336128:AAF18oVU-xiiRpT8m0hw6R0UtMnpUQYi4YA"
 )
 bot = telebot.TeleBot(BOT_TOKEN)
 
